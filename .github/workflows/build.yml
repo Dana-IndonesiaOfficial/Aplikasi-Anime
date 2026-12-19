@@ -1,0 +1,314 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+
+      - name: Generate Android project
+        run: |
+          set -e
+          P="$GITHUB_WORKSPACE/proj"
+          mkdir -p "$P"
+          cd "$P"
+          cat > "settings.gradle" <<'EOF_FILE'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "LoelzSecWibu"
+          include ':app'
+          EOF_FILE
+          cat > "build.gradle" <<'EOF_FILE'
+          plugins {
+              id 'com.android.application' version '8.5.2' apply false
+          }
+          EOF_FILE
+          cat > "gradle.properties" <<'EOF_FILE'
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          android.nonTransitiveRClass=true
+          EOF_FILE
+          mkdir -p "app"
+          cat > "app/build.gradle" <<'EOF_FILE'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.loelzsec.wibu'
+              compileSdk 34
+
+              defaultConfig {
+                  applicationId "com.loelzsec.wibu"
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName "1.0"
+              }
+
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+
+          dependencies {
+              implementation 'androidx.webkit:webkit:1.11.0'
+          }
+          EOF_FILE
+          mkdir -p "app/src/main"
+          cat > "app/src/main/AndroidManifest.xml" <<'EOF_FILE'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+
+              <application
+                  android:allowBackup="false"
+                  android:hardwareAccelerated="true"
+                  android:icon="@mipmap/ic_launcher"
+                  android:label="@string/app_name"
+                  android:theme="@style/AppTheme">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|density"
+                      android:launchMode="singleTask">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF_FILE
+          mkdir -p "app/src/main/res/values"
+          cat > "app/src/main/res/values/strings.xml" <<'EOF_FILE'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">LoelzSec Wibu</string>
+          </resources>
+          EOF_FILE
+          mkdir -p "app/src/main/res/values"
+          cat > "app/src/main/res/values/styles.xml" <<'EOF_FILE'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+                  <item name="android:windowBackground">@android:color/white</item>
+                  <item name="android:windowFullscreen">true</item>
+                  <item name="android:windowNoTitle">true</item>
+              </style>
+          </resources>
+          EOF_FILE
+          mkdir -p "app/src/main/java/com/loelzsec/wibu"
+          cat > "app/src/main/java/com/loelzsec/wibu/MainActivity.java" <<'EOF_FILE'
+          package com.loelzsec.wibu;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.graphics.Color;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.view.View;
+          import android.view.WindowManager;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebResourceResponse;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+
+          import androidx.webkit.WebViewAssetLoader;
+
+          public class MainActivity extends Activity {
+
+              private static final String HOST = "appassets.androidplatform.net";
+              private static final String START_URL = "https://" + HOST + "/assets/index.html";
+
+              private WebView web;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                  if (Build.VERSION.SDK_INT >= 28) {
+                      getWindow().getAttributes().layoutInDisplayCutoutMode =
+                              WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                  }
+
+                  final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
+                          .setDomain(HOST)
+                          .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+                          .build();
+
+                  web = new WebView(this);
+                  web.setBackgroundColor(Color.WHITE);
+                  web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+                  web.setVerticalScrollBarEnabled(false);
+                  web.setHorizontalScrollBarEnabled(false);
+                  setContentView(web);
+
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setMediaPlaybackRequiresUserGesture(false);
+                  s.setAllowFileAccess(false);
+                  s.setAllowContentAccess(false);
+                  s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+
+                  web.setWebViewClient(new WebViewClient() {
+                      @Override
+                      public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                          return loader.shouldInterceptRequest(request.getUrl());
+                      }
+
+                      @Override
+                      public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                          Uri u = request.getUrl();
+                          if (HOST.equals(u.getHost())) return false;
+                          try {
+                              startActivity(new Intent(Intent.ACTION_VIEW, u));
+                          } catch (Exception ignored) { }
+                          return true;
+                      }
+                  });
+
+                  if (savedInstanceState != null) {
+                      web.restoreState(savedInstanceState);
+                  } else {
+                      web.loadUrl(START_URL);
+                  }
+              }
+
+              @Override
+              protected void onSaveInstanceState(Bundle outState) {
+                  super.onSaveInstanceState(outState);
+                  if (web != null) web.saveState(outState);
+              }
+
+              @Override
+              public void onWindowFocusChanged(boolean hasFocus) {
+                  super.onWindowFocusChanged(hasFocus);
+                  if (hasFocus) {
+                      getWindow().getDecorView().setSystemUiVisibility(
+                              View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                                      | View.SYSTEM_UI_FLAG_FULLSCREEN
+                                      | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                                      | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                                      | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                                      | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+                  }
+              }
+
+              @Override
+              protected void onPause() {
+                  if (web != null) web.onPause();
+                  super.onPause();
+              }
+
+              @Override
+              protected void onResume() {
+                  super.onResume();
+                  if (web != null) web.onResume();
+              }
+
+              @Override
+              protected void onDestroy() {
+                  if (web != null) {
+                      web.destroy();
+                      web = null;
+                  }
+                  super.onDestroy();
+              }
+          }
+          EOF_FILE
+          mkdir -p app/src/main/assets
+          SRC=""
+          for f in index.html anime4.html; do if [ -f "$GITHUB_WORKSPACE/$f" ]; then SRC="$GITHUB_WORKSPACE/$f"; break; fi; done
+          if [ -z "$SRC" ]; then echo "File HTML (index.html atau anime4.html) tidak ditemukan di repositori"; exit 1; fi
+          cp "$SRC" app/src/main/assets/index.html
+          python3 -m pip install --quiet pillow || true
+          cat > /tmp/icon.py <<'EOF_PY'
+          import json, base64, io, os, re, sys
+          from PIL import Image, ImageDraw
+          out_root = sys.argv[1]
+          sizes = {'mdpi':48,'hdpi':72,'xhdpi':96,'xxhdpi':144,'xxxhdpi':192}
+          def save_icons(icon):
+              for d, sz in sizes.items():
+                  big = icon.resize((sz*4, sz*4), Image.LANCZOS)
+                  m = Image.new('L', (sz*4, sz*4), 0)
+                  ImageDraw.Draw(m).rounded_rectangle([0, 0, sz*4-1, sz*4-1], radius=int(sz*4*0.22), fill=255)
+                  big.putalpha(m)
+                  p = os.path.join(out_root, 'mipmap-' + d); os.makedirs(p, exist_ok=True)
+                  big.resize((sz, sz), Image.LANCZOS).save(os.path.join(p, 'ic_launcher.png'))
+          try:
+              src = sys.argv[2]
+              lines = open(src, encoding='utf-8').read().split('\n')
+              rig = json.loads([l for l in lines if l.startswith('const RIG = ')][0][len('const RIG = '):].rstrip(';'))
+              tex = json.loads([l for l in lines if l.startswith('const TEX = ')][0][len('const TEX = '):].rstrip(';'))
+              skip = {'eye_R_starry','eye_L_starry','eye_R_closed','eye_L_closed','mouth_cavity','mouth_tongue','mouth_teeth','mouth_lip_open','mouth_pout'}
+              c = Image.new('RGBA', (864, 1152), (255, 255, 255, 255))
+              for p in sorted(rig['parts'], key=lambda p: p['zIndex']):
+                  if p['id'] in skip: continue
+                  b = p['bounds']
+                  im = Image.open(io.BytesIO(base64.b64decode(tex[p['id']]))).convert('RGBA').resize((b['w'], b['h']), Image.LANCZOS)
+                  c.alpha_composite(im, (b['x'], b['y']))
+              save_icons(c.crop((222, 60, 642, 480)))
+              print('ikon wajah dibuat')
+          except Exception as e:
+              print('ikon wajah gagal, pakai ikon polos:', e)
+              save_icons(Image.new('RGBA', (420, 420), (30, 30, 36, 255)))
+          EOF_PY
+          python3 /tmp/icon.py app/src/main/res "$SRC"
+          ls -R app/src/main/res | head -30
+
+      - name: Build debug APK
+        working-directory: proj
+        run: gradle assembleDebug --no-daemon
+
+      - name: Rename APK
+        run: cp proj/app/build/outputs/apk/debug/app-debug.apk LoelzSec-Wibu.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: LoelzSec-Wibu-APK
+          path: LoelzSec-Wibu.apk

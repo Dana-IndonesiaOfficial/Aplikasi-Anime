@@ -261,9 +261,10 @@ jobs:
           }
           EOF_FILE
           mkdir -p app/src/main/assets
-          SRC=""
-          for f in index.html anime4.html; do if [ -f "$GITHUB_WORKSPACE/$f" ]; then SRC="$GITHUB_WORKSPACE/$f"; break; fi; done
-          if [ -z "$SRC" ]; then echo "File HTML (index.html atau anime4.html) tidak ditemukan di repositori"; exit 1; fi
+          echo "Isi repositori:"; ls -la "$GITHUB_WORKSPACE"
+          SRC=$(find "$GITHUB_WORKSPACE" -maxdepth 3 -type f \( -iname '*.html' -o -iname '*.htm' \) -not -path '*/.git/*' -not -path '*/proj/*' -printf '%s\t%p\n' | sort -rn | head -1 | cut -f2-)
+          if [ -z "$SRC" ]; then echo "Tidak ada file .html di repositori. Unggah anime4.html ke repositori lalu jalankan ulang."; exit 1; fi
+          echo "Memakai file: $SRC"
           cp "$SRC" app/src/main/assets/index.html
           python3 -m pip install --quiet pillow || true
           cat > /tmp/icon.py <<'EOF_PY'
